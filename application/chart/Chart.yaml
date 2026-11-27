@@ -1,0 +1,6 @@
+apiVersion: v2
+name: travelbooking
+description: One chart for the whole TravelBooking application (all services, Redis, secrets, databases, gateway)
+type: application
+version: 0.1.0
+appVersion: "1.0.0"

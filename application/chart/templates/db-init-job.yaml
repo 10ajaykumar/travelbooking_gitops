@@ -1,0 +1,66 @@
+# Creates the databases in RDS (existing ones are skipped). Runs on every sync, in wave 2,
+# before the services start. The database list comes from each service's DB_NAME.
+{{- if .Values.dbInit.enabled }}
+{{- $databases := list }}
+{{- range $name, $svc := .Values.services }}
+{{- if and $svc.enabled $svc.env $svc.env.DB_NAME }}
+{{- $databases = append $databases $svc.env.DB_NAME }}
+{{- end }}
+{{- end }}
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: travel-booking-db-init
+  labels:
+    {{- include "travelbooking.labels" "db-init" | nindent 4 }}
+  annotations:
+    argocd.argoproj.io/hook: Sync
+    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
+    argocd.argoproj.io/sync-wave: "2"
+spec:
+  backoffLimit: {{ .Values.dbInit.backoffLimit }}
+  activeDeadlineSeconds: {{ .Values.dbInit.activeDeadlineSeconds }}
+  template:
+    metadata:
+      labels:
+        {{- include "travelbooking.labels" "db-init" | nindent 8 }}
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      containers:
+        - name: db-init
+          image: {{ .Values.dbInit.image | quote }}
+          env:
+            - name: PGHOST
+              valueFrom:
+                secretKeyRef: { name: {{ .Values.dbInit.hostSecretName }}, key: host }
+            - name: PGPORT
+              valueFrom:
+                secretKeyRef: { name: {{ .Values.dbInit.hostSecretName }}, key: port }
+            - name: PGUSER
+              valueFrom:
+                secretKeyRef: { name: {{ .Values.dbInit.credentialsSecretName }}, key: username }
+            - name: PGPASSWORD
+              valueFrom:
+                secretKeyRef: { name: {{ .Values.dbInit.credentialsSecretName }}, key: password }
+            - name: PGSSLMODE
+              value: {{ .Values.dbInit.sslMode | quote }}
+            - name: DATABASES
+              value: {{ join " " $databases | quote }}
+          command:
+            - sh
+            - -ec
+            - |
+              until pg_isready -d postgres; do echo "Waiting for RDS..."; sleep 5; done
+              for db in $DATABASES; do
+                exists=$(psql -d postgres -tAc "SELECT 1 FROM pg_database WHERE datname='$db'")
+                if [ "$exists" = "1" ]; then
+                  echo "Database $db already exists"
+                else
+                  echo "Creating database $db"
+                  createdb --maintenance-db=postgres "$db"
+                fi
+              done
+          resources:
+            {{- toYaml .Values.dbInit.resources | nindent 12 }}
+{{- end }}

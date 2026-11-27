@@ -1,0 +1,84 @@
+# Monitoring: Prometheus + Grafana + Alertmanager + node-exporter + kube-state-metrics.
+# Wave 3: needs the gp3 StorageClass and the grafana-admin Secret from platform-config (wave 2).
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: kube-prometheus-stack
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "3"
+spec:
+  project: travelbooking
+  source:
+    repoURL: https://prometheus-community.github.io/helm-charts
+    chart: kube-prometheus-stack
+    targetRevision: 93.11.1
+    helm:
+      values: |
+        # EKS manages these control-plane parts, so Prometheus cannot scrape them.
+        kubeControllerManager:
+          enabled: false
+        kubeScheduler:
+          enabled: false
+        kubeEtcd:
+          enabled: false
+        # kube-proxy serves metrics on 127.0.0.1 only on EKS (would show as "down").
+        kubeProxy:
+          enabled: false
+
+        grafana:
+          # Login comes from SSM through External Secrets (gitops/platform/staging).
+          admin:
+            existingSecret: grafana-admin
+            userKey: admin-user
+            passwordKey: admin-password
+          persistence:
+            enabled: true
+            storageClassName: gp3
+            size: 5Gi
+          # An EBS volume attaches to one node only, so stop the old pod before starting the new one.
+          deploymentStrategy:
+            type: Recreate
+          resources:
+            requests: { cpu: 50m, memory: 192Mi }
+
+        prometheus:
+          prometheusSpec:
+            retention: 10d
+            retentionSize: 15GB      # keep below the volume size
+            # Also pick up ServiceMonitors / PodMonitors / rules created by your own apps.
+            serviceMonitorSelectorNilUsesHelmValues: false
+            podMonitorSelectorNilUsesHelmValues: false
+            ruleSelectorNilUsesHelmValues: false
+            resources:
+              requests: { cpu: 200m, memory: 512Mi }
+            storageSpec:
+              volumeClaimTemplate:
+                spec:
+                  storageClassName: gp3
+                  accessModes: ["ReadWriteOnce"]
+                  resources:
+                    requests:
+                      storage: 20Gi
+
+        alertmanager:
+          alertmanagerSpec:
+            storage:
+              volumeClaimTemplate:
+                spec:
+                  storageClassName: gp3
+                  accessModes: ["ReadWriteOnce"]
+                  resources:
+                    requests:
+                      storage: 2Gi
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: monitoring
+  syncPolicy:
+    automated: { prune: true, selfHeal: true }
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true       # the Prometheus CRDs are too big for client-side apply
+    retry:
+      limit: 5
+      backoff: { duration: 30s, factor: 2, maxDuration: 5m }

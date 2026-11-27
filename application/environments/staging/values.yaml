@@ -1,0 +1,797 @@
+# ====================================================================================
+# STAGING - every setting of the application is in THIS file. Change what you need here.
+#
+#   secrets   Kubernetes secrets read from AWS SSM Parameter Store
+#   services  one block per microservice (frontend, user, search, booking, payment,
+#             notification). Each block is independent: changing one changes only it.
+#   redis     cache used by search and notification
+#   dbInit    job that creates the databases
+#   gateway   public load balancer
+#
+# New service: copy a whole service block, rename it, and change image, ports and path.
+# ====================================================================================
+
+# ------------------------------------------------------------------------ secrets
+secretStore: aws-ssm                        # ClusterSecretStore name (platform)
+ssmPathPrefix: /staging/aj_travelbooking/   # ends with "/"
+secretRefreshInterval: 1h
+# <kubernetes secret>:  <key>: <SSM parameter name after ssmPathPrefix>
+# Every parameter listed here must have a value in SSM.
+secrets:
+  travel-booking-database:
+    username: db-username
+    password: db-password
+  travel-booking-rds:
+    host: db-host
+    port: db-port
+  travel-booking-jwt:
+    jwt-secret: jwt/jwt-secret
+  travel-booking-smtp:
+    host: smtp/host
+    username: smtp/username
+    password: smtp/password
+
+# ------------------------------------------------------------------------ microservices
+services:
+  # ============================================================ frontend
+  frontend:
+    enabled: true                  # false = this service is not deployed
+
+    image:
+      repository: 605199373656.dkr.ecr.us-east-1.amazonaws.com/staging-aj_travelbooking-frontend
+      tag: "34eb08838b-17"        # Jenkins updates this line
+      pullPolicy: IfNotPresent
+    imagePullSecrets: []
+
+    replicaCount: 1                # used ONLY when autoscaling.enabled is false
+    autoscaling:                   # needs metrics-server in the cluster
+      enabled: true
+      minReplicas: 1
+      maxReplicas: 2
+      targetCPUUtilizationPercentage: 65
+      targetMemoryUtilizationPercentage: 75
+      behavior:
+        scaleDown:
+          stabilizationWindowSeconds: 300
+        scaleUp:
+          stabilizationWindowSeconds: 60
+
+    resources:
+      requests:
+        cpu: 100m
+        memory: 128Mi
+      limits:
+        cpu: 500m
+        memory: 512Mi
+
+    containerPort: 80
+    service:
+      type: ClusterIP
+      port: 80
+      annotations: {}
+
+    route:                         # public URL on the load balancer
+      enabled: true
+      path: /
+      healthCheckPath: /
+      targetType: ip
+
+    # plain settings (stored in a ConfigMap)
+    env: {}
+    # settings from secrets.  VARIABLE: { secret: <name>, key: <key> }
+    secretEnv: {}
+
+    startupProbe:
+      httpGet:
+        path: /
+        port: http
+      failureThreshold: 30
+      periodSeconds: 5
+    readinessProbe:
+      httpGet:
+        path: /
+        port: http
+      initialDelaySeconds: 5
+      periodSeconds: 10
+      timeoutSeconds: 2
+      failureThreshold: 3
+    livenessProbe:
+      httpGet:
+        path: /
+        port: http
+      initialDelaySeconds: 15
+      periodSeconds: 20
+      timeoutSeconds: 2
+      failureThreshold: 3
+
+    strategy:
+      type: RollingUpdate
+      rollingUpdate:
+        maxUnavailable: 0
+        maxSurge: 1
+    revisionHistoryLimit: 5
+    terminationGracePeriodSeconds: 30
+    podDisruptionBudget:
+      enabled: true
+      maxUnavailable: 1            # or use minAvailable instead
+
+    serviceAccount:
+      annotations: {}
+      automountServiceAccountToken: false
+    podSecurityContext:
+      runAsNonRoot: true
+      runAsUser: 101
+      runAsGroup: 101
+      fsGroup: 101
+    securityContext:
+      allowPrivilegeEscalation: false
+      privileged: false
+      readOnlyRootFilesystem: false
+      capabilities:
+        drop:
+          - ALL
+
+    podLabels: {}
+    podAnnotations: {}
+    volumes:
+      - name: nginx-cache
+        emptyDir: {}
+      - name: nginx-run
+        emptyDir: {}
+    volumeMounts:
+      - name: nginx-cache
+        mountPath: /var/cache/nginx
+      - name: nginx-run
+        mountPath: /var/run
+    nodeSelector: {}
+    affinity: {}
+    tolerations: []
+    topologySpreadConstraints: []
+
+  # ============================================================ user-service
+  user-service:
+    enabled: true                  # false = this service is not deployed
+
+    image:
+      repository: 605199373656.dkr.ecr.us-east-1.amazonaws.com/staging-aj_travelbooking-user-service
+      tag: "34eb08838b-17"        # Jenkins updates this line
+      pullPolicy: IfNotPresent
+    imagePullSecrets: []
+
+    replicaCount: 1                # used ONLY when autoscaling.enabled is false
+    autoscaling:                   # needs metrics-server in the cluster
+      enabled: true
+      minReplicas: 1
+      maxReplicas: 2
+      targetCPUUtilizationPercentage: 65
+      targetMemoryUtilizationPercentage: 75
+      behavior:
+        scaleDown:
+          stabilizationWindowSeconds: 300
+        scaleUp:
+          stabilizationWindowSeconds: 60
+
+    resources:
+      requests:
+        cpu: 100m
+        memory: 128Mi
+      limits:
+        cpu: 500m
+        memory: 512Mi
+
+    containerPort: 3001
+    service:
+      type: ClusterIP
+      port: 3001
+      annotations: {}
+
+    route:                         # public URL on the load balancer
+      enabled: true
+      path: /api/users
+      healthCheckPath: /health
+      targetType: ip
+
+    # plain settings (stored in a ConfigMap)
+    env:
+      PORT: "3001"
+      DB_NAME: "userdb"
+      DB_SSLMODE: "require"
+      NODE_ENV: "production"
+    # settings from secrets.  VARIABLE: { secret: <name>, key: <key> }
+    secretEnv:
+      DB_HOST: { secret: travel-booking-rds, key: host }
+      DB_PORT: { secret: travel-booking-rds, key: port }
+      DB_USER: { secret: travel-booking-database, key: username }
+      DB_PASSWORD: { secret: travel-booking-database, key: password }
+      JWT_SECRET: { secret: travel-booking-jwt, key: jwt-secret }
+
+    startupProbe:
+      httpGet:
+        path: /health
+        port: http
+      failureThreshold: 30
+      periodSeconds: 5
+    readinessProbe:
+      httpGet:
+        path: /health
+        port: http
+      initialDelaySeconds: 5
+      periodSeconds: 10
+      timeoutSeconds: 2
+      failureThreshold: 3
+    livenessProbe:
+      httpGet:
+        path: /health
+        port: http
+      initialDelaySeconds: 15
+      periodSeconds: 20
+      timeoutSeconds: 2
+      failureThreshold: 3
+
+    strategy:
+      type: RollingUpdate
+      rollingUpdate:
+        maxUnavailable: 0
+        maxSurge: 1
+    revisionHistoryLimit: 5
+    terminationGracePeriodSeconds: 30
+    podDisruptionBudget:
+      enabled: true
+      maxUnavailable: 1            # or use minAvailable instead
+
+    serviceAccount:
+      annotations: {}
+      automountServiceAccountToken: false
+    podSecurityContext:
+      runAsNonRoot: true
+      runAsUser: 10001
+      runAsGroup: 10001
+      fsGroup: 10001
+    securityContext:
+      allowPrivilegeEscalation: false
+      privileged: false
+      readOnlyRootFilesystem: true
+      capabilities:
+        drop:
+          - ALL
+
+    podLabels: {}
+    podAnnotations: {}
+    volumes: []
+    volumeMounts: []
+    nodeSelector: {}
+    affinity: {}
+    tolerations: []
+    topologySpreadConstraints: []
+
+  # ============================================================ search-service
+  search-service:
+    enabled: true                  # false = this service is not deployed
+
+    image:
+      repository: 605199373656.dkr.ecr.us-east-1.amazonaws.com/staging-aj_travelbooking-search-service
+      tag: "34eb08838b-17"        # Jenkins updates this line
+      pullPolicy: IfNotPresent
+    imagePullSecrets: []
+
+    replicaCount: 1                # used ONLY when autoscaling.enabled is false
+    autoscaling:                   # needs metrics-server in the cluster
+      enabled: true
+      minReplicas: 1
+      maxReplicas: 2
+      targetCPUUtilizationPercentage: 65
+      targetMemoryUtilizationPercentage: 75
+      behavior:
+        scaleDown:
+          stabilizationWindowSeconds: 300
+        scaleUp:
+          stabilizationWindowSeconds: 60
+
+    resources:
+      requests:
+        cpu: 100m
+        memory: 128Mi
+      limits:
+        cpu: 500m
+        memory: 512Mi
+
+    containerPort: 3002
+    service:
+      type: ClusterIP
+      port: 3002
+      annotations: {}
+
+    route:                         # public URL on the load balancer
+      enabled: true
+      path: /api/search
+      healthCheckPath: /health
+      targetType: ip
+
+    # plain settings (stored in a ConfigMap)
+    env:
+      PORT: "3002"
+      DB_NAME: "searchdb"
+      DB_SSLMODE: "require"
+      REDIS_HOST: "redis-master"
+      REDIS_PORT: "6379"
+      NODE_ENV: "production"
+    # settings from secrets.  VARIABLE: { secret: <name>, key: <key> }
+    secretEnv:
+      DB_HOST: { secret: travel-booking-rds, key: host }
+      DB_PORT: { secret: travel-booking-rds, key: port }
+      DB_USER: { secret: travel-booking-database, key: username }
+      DB_PASSWORD: { secret: travel-booking-database, key: password }
+
+    startupProbe:
+      httpGet:
+        path: /health
+        port: http
+      failureThreshold: 30
+      periodSeconds: 5
+    readinessProbe:
+      httpGet:
+        path: /health
+        port: http
+      initialDelaySeconds: 5
+      periodSeconds: 10
+      timeoutSeconds: 2
+      failureThreshold: 3
+    livenessProbe:
+      httpGet:
+        path: /health
+        port: http
+      initialDelaySeconds: 15
+      periodSeconds: 20
+      timeoutSeconds: 2
+      failureThreshold: 3
+
+    strategy:
+      type: RollingUpdate
+      rollingUpdate:
+        maxUnavailable: 0
+        maxSurge: 1
+    revisionHistoryLimit: 5
+    terminationGracePeriodSeconds: 30
+    podDisruptionBudget:
+      enabled: true
+      maxUnavailable: 1            # or use minAvailable instead
+
+    serviceAccount:
+      annotations: {}
+      automountServiceAccountToken: false
+    podSecurityContext:
+      runAsNonRoot: true
+      runAsUser: 10001
+      runAsGroup: 10001
+      fsGroup: 10001
+    securityContext:
+      allowPrivilegeEscalation: false
+      privileged: false
+      readOnlyRootFilesystem: true
+      capabilities:
+        drop:
+          - ALL
+
+    podLabels: {}
+    podAnnotations: {}
+    volumes: []
+    volumeMounts: []
+    nodeSelector: {}
+    affinity: {}
+    tolerations: []
+    topologySpreadConstraints: []
+
+  # ============================================================ booking-service
+  booking-service:
+    enabled: true                  # false = this service is not deployed
+
+    image:
+      repository: 605199373656.dkr.ecr.us-east-1.amazonaws.com/staging-aj_travelbooking-booking-service
+      tag: "34eb08838b-17"        # Jenkins updates this line
+      pullPolicy: IfNotPresent
+    imagePullSecrets: []
+
+    replicaCount: 1                # used ONLY when autoscaling.enabled is false
+    autoscaling:                   # needs metrics-server in the cluster
+      enabled: true
+      minReplicas: 1
+      maxReplicas: 2
+      targetCPUUtilizationPercentage: 65
+      targetMemoryUtilizationPercentage: 75
+      behavior:
+        scaleDown:
+          stabilizationWindowSeconds: 300
+        scaleUp:
+          stabilizationWindowSeconds: 60
+
+    resources:
+      requests:
+        cpu: 100m
+        memory: 128Mi
+      limits:
+        cpu: 500m
+        memory: 512Mi
+
+    containerPort: 3003
+    service:
+      type: ClusterIP
+      port: 3003
+      annotations: {}
+
+    route:                         # public URL on the load balancer
+      enabled: true
+      path: /api/bookings
+      healthCheckPath: /health
+      targetType: ip
+
+    # plain settings (stored in a ConfigMap)
+    env:
+      PORT: "3003"
+      DB_NAME: "bookingdb"
+      DB_SSLMODE: "require"
+      USER_SERVICE_URL: "http://user-service:3001"
+      NOTIFICATION_SERVICE_URL: "http://notification-service:3005"
+      NODE_ENV: "production"
+    # settings from secrets.  VARIABLE: { secret: <name>, key: <key> }
+    secretEnv:
+      DB_HOST: { secret: travel-booking-rds, key: host }
+      DB_PORT: { secret: travel-booking-rds, key: port }
+      DB_USER: { secret: travel-booking-database, key: username }
+      DB_PASSWORD: { secret: travel-booking-database, key: password }
+      JWT_SECRET: { secret: travel-booking-jwt, key: jwt-secret }
+
+    startupProbe:
+      httpGet:
+        path: /health
+        port: http
+      failureThreshold: 30
+      periodSeconds: 5
+    readinessProbe:
+      httpGet:
+        path: /health
+        port: http
+      initialDelaySeconds: 5
+      periodSeconds: 10
+      timeoutSeconds: 2
+      failureThreshold: 3
+    livenessProbe:
+      httpGet:
+        path: /health
+        port: http
+      initialDelaySeconds: 15
+      periodSeconds: 20
+      timeoutSeconds: 2
+      failureThreshold: 3
+
+    strategy:
+      type: RollingUpdate
+      rollingUpdate:
+        maxUnavailable: 0
+        maxSurge: 1
+    revisionHistoryLimit: 5
+    terminationGracePeriodSeconds: 30
+    podDisruptionBudget:
+      enabled: true
+      maxUnavailable: 1            # or use minAvailable instead
+
+    serviceAccount:
+      annotations: {}
+      automountServiceAccountToken: false
+    podSecurityContext:
+      runAsNonRoot: true
+      runAsUser: 10001
+      runAsGroup: 10001
+      fsGroup: 10001
+    securityContext:
+      allowPrivilegeEscalation: false
+      privileged: false
+      readOnlyRootFilesystem: true
+      capabilities:
+        drop:
+          - ALL
+
+    podLabels: {}
+    podAnnotations: {}
+    volumes: []
+    volumeMounts: []
+    nodeSelector: {}
+    affinity: {}
+    tolerations: []
+    topologySpreadConstraints: []
+
+  # ============================================================ payment-service
+  payment-service:
+    enabled: true                  # false = this service is not deployed
+
+    image:
+      repository: 605199373656.dkr.ecr.us-east-1.amazonaws.com/staging-aj_travelbooking-payment-service
+      tag: "34eb08838b-17"        # Jenkins updates this line
+      pullPolicy: IfNotPresent
+    imagePullSecrets: []
+
+    replicaCount: 1                # used ONLY when autoscaling.enabled is false
+    autoscaling:                   # needs metrics-server in the cluster
+      enabled: true
+      minReplicas: 1
+      maxReplicas: 2
+      targetCPUUtilizationPercentage: 65
+      targetMemoryUtilizationPercentage: 75
+      behavior:
+        scaleDown:
+          stabilizationWindowSeconds: 300
+        scaleUp:
+          stabilizationWindowSeconds: 60
+
+    resources:
+      requests:
+        cpu: 100m
+        memory: 128Mi
+      limits:
+        cpu: 500m
+        memory: 512Mi
+
+    containerPort: 3004
+    service:
+      type: ClusterIP
+      port: 3004
+      annotations: {}
+
+    route:                         # public URL on the load balancer
+      enabled: true
+      path: /api/payments
+      healthCheckPath: /health
+      targetType: ip
+
+    # plain settings (stored in a ConfigMap)
+    env:
+      PORT: "3004"
+      DB_NAME: "paymentdb"
+      DB_SSLMODE: "require"
+      BOOKING_SERVICE_URL: "http://booking-service:3003"
+      NOTIFICATION_SERVICE_URL: "http://notification-service:3005"
+      NODE_ENV: "production"
+    # settings from secrets.  VARIABLE: { secret: <name>, key: <key> }
+    secretEnv:
+      DB_HOST: { secret: travel-booking-rds, key: host }
+      DB_PORT: { secret: travel-booking-rds, key: port }
+      DB_USER: { secret: travel-booking-database, key: username }
+      DB_PASSWORD: { secret: travel-booking-database, key: password }
+      JWT_SECRET: { secret: travel-booking-jwt, key: jwt-secret }
+
+    startupProbe:
+      httpGet:
+        path: /health
+        port: http
+      failureThreshold: 30
+      periodSeconds: 5
+    readinessProbe:
+      httpGet:
+        path: /health
+        port: http
+      initialDelaySeconds: 5
+      periodSeconds: 10
+      timeoutSeconds: 2
+      failureThreshold: 3
+    livenessProbe:
+      httpGet:
+        path: /health
+        port: http
+      initialDelaySeconds: 15
+      periodSeconds: 20
+      timeoutSeconds: 2
+      failureThreshold: 3
+
+    strategy:
+      type: RollingUpdate
+      rollingUpdate:
+        maxUnavailable: 0
+        maxSurge: 1
+    revisionHistoryLimit: 5
+    terminationGracePeriodSeconds: 30
+    podDisruptionBudget:
+      enabled: true
+      maxUnavailable: 1            # or use minAvailable instead
+
+    serviceAccount:
+      annotations: {}
+      automountServiceAccountToken: false
+    podSecurityContext:
+      runAsNonRoot: true
+      runAsUser: 10001
+      runAsGroup: 10001
+      fsGroup: 10001
+    securityContext:
+      allowPrivilegeEscalation: false
+      privileged: false
+      readOnlyRootFilesystem: true
+      capabilities:
+        drop:
+          - ALL
+
+    podLabels: {}
+    podAnnotations: {}
+    volumes: []
+    volumeMounts: []
+    nodeSelector: {}
+    affinity: {}
+    tolerations: []
+    topologySpreadConstraints: []
+
+  # ============================================================ notification-service
+  notification-service:
+    enabled: true                  # false = this service is not deployed
+
+    image:
+      repository: 605199373656.dkr.ecr.us-east-1.amazonaws.com/staging-aj_travelbooking-notification-service
+      tag: "34eb08838b-17"        # Jenkins updates this line
+      pullPolicy: IfNotPresent
+    imagePullSecrets: []
+
+    replicaCount: 1                # used ONLY when autoscaling.enabled is false
+    autoscaling:                   # needs metrics-server in the cluster
+      enabled: true
+      minReplicas: 1
+      maxReplicas: 2
+      targetCPUUtilizationPercentage: 65
+      targetMemoryUtilizationPercentage: 75
+      behavior:
+        scaleDown:
+          stabilizationWindowSeconds: 300
+        scaleUp:
+          stabilizationWindowSeconds: 60
+
+    resources:
+      requests:
+        cpu: 100m
+        memory: 128Mi
+      limits:
+        cpu: 500m
+        memory: 512Mi
+
+    containerPort: 3005
+    service:
+      type: ClusterIP
+      port: 3005
+      annotations: {}
+
+    route:                         # public URL on the load balancer
+      enabled: true
+      path: /api/notifications
+      healthCheckPath: /health
+      targetType: ip
+
+    # plain settings (stored in a ConfigMap)
+    env:
+      PORT: "3005"
+      DB_NAME: "notificationdb"
+      DB_SSLMODE: "require"
+      REDIS_HOST: "redis-master"
+      REDIS_PORT: "6379"
+      SMTP_PORT: "587"
+      NODE_ENV: "production"
+    # settings from secrets.  VARIABLE: { secret: <name>, key: <key> }
+    secretEnv:
+      DB_HOST: { secret: travel-booking-rds, key: host }
+      DB_PORT: { secret: travel-booking-rds, key: port }
+      DB_USER: { secret: travel-booking-database, key: username }
+      DB_PASSWORD: { secret: travel-booking-database, key: password }
+      SMTP_HOST: { secret: travel-booking-smtp, key: host }
+      SMTP_USER: { secret: travel-booking-smtp, key: username }
+      SMTP_PASS: { secret: travel-booking-smtp, key: password }
+
+    startupProbe:
+      httpGet:
+        path: /health
+        port: http
+      failureThreshold: 30
+      periodSeconds: 5
+    readinessProbe:
+      httpGet:
+        path: /health
+        port: http
+      initialDelaySeconds: 5
+      periodSeconds: 10
+      timeoutSeconds: 2
+      failureThreshold: 3
+    livenessProbe:
+      httpGet:
+        path: /health
+        port: http
+      initialDelaySeconds: 15
+      periodSeconds: 20
+      timeoutSeconds: 2
+      failureThreshold: 3
+
+    strategy:
+      type: RollingUpdate
+      rollingUpdate:
+        maxUnavailable: 0
+        maxSurge: 1
+    revisionHistoryLimit: 5
+    terminationGracePeriodSeconds: 30
+    podDisruptionBudget:
+      enabled: true
+      maxUnavailable: 1            # or use minAvailable instead
+
+    serviceAccount:
+      annotations: {}
+      automountServiceAccountToken: false
+    podSecurityContext:
+      runAsNonRoot: true
+      runAsUser: 10001
+      runAsGroup: 10001
+      fsGroup: 10001
+    securityContext:
+      allowPrivilegeEscalation: false
+      privileged: false
+      readOnlyRootFilesystem: true
+      capabilities:
+        drop:
+          - ALL
+
+    podLabels: {}
+    podAnnotations: {}
+    volumes: []
+    volumeMounts: []
+    nodeSelector: {}
+    affinity: {}
+    tolerations: []
+    topologySpreadConstraints: []
+
+# ------------------------------------------------------------------------ redis
+# One pod without a persistent disk: data is lost if the pod is replaced.
+redis:
+  enabled: true
+  image: redis:7.4-alpine
+  port: 6379                    # also change REDIS_PORT in the services
+  args: ["--appendonly", "yes"]
+  resources:
+    requests:
+      cpu: 50m
+      memory: 64Mi
+    limits:
+      cpu: 200m
+      memory: 128Mi
+  podSecurityContext:
+    runAsNonRoot: true
+    runAsUser: 999
+    runAsGroup: 999
+    fsGroup: 999
+  securityContext:
+    allowPrivilegeEscalation: false
+    capabilities:
+      drop:
+        - ALL
+
+# ------------------------------------------------------------------------ database setup
+# Creates every DB_NAME listed in the enabled services. Existing databases are skipped.
+dbInit:
+  enabled: true
+  image: postgres:16-alpine
+  hostSecretName: travel-booking-rds               # keys: host, port
+  credentialsSecretName: travel-booking-database   # keys: username, password
+  sslMode: require
+  backoffLimit: 2
+  activeDeadlineSeconds: 600
+  resources:
+    requests:
+      cpu: 25m
+      memory: 64Mi
+    limits:
+      cpu: 100m
+      memory: 128Mi
+
+# ------------------------------------------------------------------------ load balancer
+gateway:
+  enabled: true
+  name: travel-booking-gateway
+  className: aws-alb-gateway-class
+  scheme: internet-facing       # or: internal
+  annotations: {}
+  listeners:
+    - name: http
+      port: 80
+      protocol: HTTP
+      allowedRoutes:
+        namespaces:
+          from: Same

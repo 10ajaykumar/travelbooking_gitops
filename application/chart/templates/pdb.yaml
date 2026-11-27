@@ -1,0 +1,23 @@
+# Prefer maxUnavailable: with 1 replica, minAvailable: 1 blocks node maintenance.
+{{- range $name, $svc := .Values.services }}
+{{- if and $svc.enabled $svc.podDisruptionBudget.enabled }}
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "travelbooking.labels" $name | nindent 4 }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "3"
+spec:
+  {{- if hasKey $svc.podDisruptionBudget "minAvailable" }}
+  minAvailable: {{ $svc.podDisruptionBudget.minAvailable }}
+  {{- else }}
+  maxUnavailable: {{ $svc.podDisruptionBudget.maxUnavailable }}
+  {{- end }}
+  selector:
+    matchLabels:
+      {{- include "travelbooking.selector" $name | nindent 6 }}
+{{- end }}
+{{- end }}

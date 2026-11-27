@@ -1,0 +1,86 @@
+# AWS Load Balancer Controller = 2 Applications in this one file, installed in order:
+#   1) lbc-gateway-crds             (wave 0)  the INSTALLATION of the CRDs: new resource types
+#                                             (LoadBalancerConfiguration, TargetGroupConfiguration, ...)
+#   2) aws-load-balancer-controller (wave 1)  the CONTROLLER pods that act on those resources
+# IAM role + Pod Identity association are created by Terraform (modules/eks-lbc-role),
+# so no role annotation is needed.
+# vpcId below must match `terraform output vpc_id` in envs/staging (changes if the VPC is rebuilt).
+
+# ---- 1) CRDs (needed for the ALBGatewayAPI feature gate) -------------------------------------
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: lbc-gateway-crds
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "0"
+spec:
+  project: travelbooking
+  source:
+    repoURL: https://github.com/kubernetes-sigs/aws-load-balancer-controller.git
+    targetRevision: v3.5.0   # = chart 3.5.0 (appVersion v3.5.0); keep in step with the controller chart below
+    path: config/crd/gateway
+    directory:
+      include: "gateway-crds.yaml"
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: kube-system
+  syncPolicy:
+    automated: { prune: true, selfHeal: true }
+    syncOptions:
+      - ServerSideApply=true
+---
+# ---- 2) Controller ---------------------------------------------------------------------------
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: aws-load-balancer-controller
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+spec:
+  project: travelbooking
+  source:
+    repoURL: https://aws.github.io/eks-charts
+    chart: aws-load-balancer-controller
+    targetRevision: 3.5.0   # newer ones: helm search repo eks/aws-load-balancer-controller --versions
+    helm:
+      values: |
+        clusterName: aj_travelbooking-staging-eks
+        region: us-east-1
+        vpcId: vpc-089dc82cfc3593855
+        serviceAccount:
+          create: true
+          name: aws-load-balancer-controller
+        controllerConfig:
+          featureGates:
+            ALBGatewayAPI: true
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: kube-system
+  # The chart creates a NEW self-signed webhook certificate on every render. Without this,
+  # Argo CD would always show OutOfSync and keep replacing the certificate.
+  ignoreDifferences:
+    - group: ""
+      kind: Secret
+      name: aws-load-balancer-tls
+      namespace: kube-system
+      jsonPointers:
+        - /data
+    - group: admissionregistration.k8s.io
+      kind: MutatingWebhookConfiguration
+      name: aws-load-balancer-webhook
+      jqPathExpressions:
+        - .webhooks[].clientConfig.caBundle
+    - group: admissionregistration.k8s.io
+      kind: ValidatingWebhookConfiguration
+      name: aws-load-balancer-webhook
+      jqPathExpressions:
+        - .webhooks[].clientConfig.caBundle
+  syncPolicy:
+    automated: { prune: true, selfHeal: true }
+    syncOptions:
+      - RespectIgnoreDifferences=true
+    retry:
+      limit: 5
+      backoff: { duration: 30s, factor: 2, maxDuration: 5m }

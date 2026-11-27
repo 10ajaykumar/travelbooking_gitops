@@ -1,0 +1,30 @@
+# The TravelBooking application: ONE Argo CD app for all services (gitops/application/chart).
+# Wave 4: after the platform tools (waves 0-3).
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: travelbooking
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "4"
+spec:
+  project: travelbooking
+  source:
+    repoURL: https://github.com/10ajaykumar/travelbooking_gitops.git
+    targetRevision: main
+    path: gitops/application/chart
+    helm:
+      releaseName: travelbooking
+      valueFiles:
+        - ../environments/staging/values.yaml
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: staging-travelbooking
+  syncPolicy:
+    automated: { prune: true, selfHeal: true }
+    syncOptions:
+      - CreateNamespace=true
+      - SkipDryRunOnMissingResource=true
+    retry:
+      limit: 5
+      backoff: { duration: 30s, factor: 2, maxDuration: 5m }

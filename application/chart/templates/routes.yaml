@@ -1,0 +1,37 @@
+# For each service: its URL path, and how the load balancer reaches and health-checks it.
+{{- range $name, $svc := .Values.services }}
+{{- if and $.Values.gateway.enabled $svc.enabled $svc.route.enabled }}
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: {{ $name }}-route
+  annotations:
+    argocd.argoproj.io/sync-wave: "4"
+spec:
+  parentRefs:
+    - name: {{ $.Values.gateway.name }}
+  rules:
+    - matches:
+        - path:
+            type: PathPrefix
+            value: {{ $svc.route.path }}
+      backendRefs:
+        - name: {{ $name }}
+          port: {{ $svc.service.port }}
+---
+apiVersion: gateway.k8s.aws/v1
+kind: TargetGroupConfiguration
+metadata:
+  name: {{ $name }}-tg
+  annotations:
+    argocd.argoproj.io/sync-wave: "4"
+spec:
+  targetReference:
+    name: {{ $name }}
+  defaultConfiguration:
+    targetType: {{ $svc.route.targetType }}
+    healthCheckConfig:
+      healthCheckPath: {{ $svc.route.healthCheckPath }}
+{{- end }}
+{{- end }}

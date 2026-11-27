@@ -1,0 +1,15 @@
+# This chart has no settings of its own. EVERY setting is in the environment file:
+#   ../environments/staging/values.yaml
+# The empty entries below only let the chart load without that file.
+
+secretStore: ""
+ssmPathPrefix: ""
+secretRefreshInterval: 1h
+secrets: {}
+services: {}
+redis:
+  enabled: false
+dbInit:
+  enabled: false
+gateway:
+  enabled: false

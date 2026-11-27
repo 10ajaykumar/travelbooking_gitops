@@ -4,7 +4,7 @@ Everything that runs INSIDE the cluster lives here. AWS resources (IAM roles, Po
 associations, KMS, SSM) are in `../modules` + `../envs` (Terraform).
 
 - `apps/<env>/`      Argo CD Applications; the Terraform root app watches this path
-                     (`gitops_repo_path = "gitops/apps/staging"` in envs/staging/addons tfvars).
+                     (`gitops_repo_path = "apps/staging"` in envs/staging/addons tfvars).
 - `platform/<env>/`  Plain manifests synced by the `platform-config` Application.
 - `application/chart/`  ONE Helm chart for all microservices, Redis, app secrets, databases
                         and the load balancer routes (templates only).

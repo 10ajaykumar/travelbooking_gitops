@@ -27,7 +27,7 @@ spec:
           enabled: false
 
         grafana:
-          # Login comes from SSM through External Secrets (gitops/platform/staging).
+          # Login comes from SSM through External Secrets (platform/staging).
           admin:
             existingSecret: grafana-admin
             userKey: admin-user

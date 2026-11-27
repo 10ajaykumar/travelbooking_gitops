@@ -1,4 +1,4 @@
-# Plain manifests in gitops/platform/staging (ClusterSecretStore etc.). Wave 2: after the
+# Plain manifests in platform/staging (ClusterSecretStore etc.). Wave 2: after the
 # External Secrets CRDs exist.
 apiVersion: argoproj.io/v1alpha1
 kind: Application
@@ -12,7 +12,7 @@ spec:
   source:
     repoURL: https://github.com/10ajaykumar/travelbooking_gitops.git
     targetRevision: main
-    path: gitops/platform/staging
+    path: platform/staging
   destination:
     server: https://kubernetes.default.svc
     namespace: argocd

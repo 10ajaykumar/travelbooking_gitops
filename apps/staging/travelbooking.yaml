@@ -1,4 +1,4 @@
-# The TravelBooking application: ONE Argo CD app for all services (gitops/application/chart).
+# The TravelBooking application: ONE Argo CD app for all services (application/chart).
 # Wave 4: after the platform tools (waves 0-3).
 apiVersion: argoproj.io/v1alpha1
 kind: Application
@@ -12,7 +12,7 @@ spec:
   source:
     repoURL: https://github.com/10ajaykumar/travelbooking_gitops.git
     targetRevision: main
-    path: gitops/application/chart
+    path: application/chart
     helm:
       releaseName: travelbooking
       valueFiles:

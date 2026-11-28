@@ -48,25 +48,23 @@ spec:
       values: |
         clusterName: aj_travelbooking-staging-eks
         region: us-east-1
-        vpcId: vpc-0d5f07df123172c44
+        vpcId: vpc-050179ec0d0a8363b
         serviceAccount:
           create: true
           name: aws-load-balancer-controller
         controllerConfig:
           featureGates:
             ALBGatewayAPI: true
+        # Webhook certificate from cert-manager (apps/staging/cert-manager.yaml). Without it the
+        # chart makes a new certificate on every render and the webhook can stop trusting it.
+        enableCertManager: true
+        # Not needed (we use Gateway API). When on, a broken webhook blocks creating ANY Service.
+        enableServiceMutatorWebhook: false
   destination:
     server: https://kubernetes.default.svc
     namespace: kube-system
-  # The chart creates a NEW self-signed webhook certificate on every render. Without this,
-  # Argo CD would always show OutOfSync and keep replacing the certificate.
+  # cert-manager writes caBundle into the webhooks after the sync; Argo CD must not remove it.
   ignoreDifferences:
-    - group: ""
-      kind: Secret
-      name: aws-load-balancer-tls
-      namespace: kube-system
-      jsonPointers:
-        - /data
     - group: admissionregistration.k8s.io
       kind: MutatingWebhookConfiguration
       name: aws-load-balancer-webhook

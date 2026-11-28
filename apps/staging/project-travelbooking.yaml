@@ -17,9 +17,11 @@ spec:
     - https://aws.github.io/eks-charts
     - https://charts.external-secrets.io
     - https://prometheus-community.github.io/helm-charts
+    - https://charts.jetstack.io
   destinations:
     - { server: "https://kubernetes.default.svc", namespace: argocd }
     - { server: "https://kubernetes.default.svc", namespace: kube-system }
+    - { server: "https://kubernetes.default.svc", namespace: cert-manager }
     - { server: "https://kubernetes.default.svc", namespace: external-secrets }
     - { server: "https://kubernetes.default.svc", namespace: monitoring }
     - { server: "https://kubernetes.default.svc", namespace: staging-travelbooking }   # your services

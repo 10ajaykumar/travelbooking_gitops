@@ -17,6 +17,10 @@ metadata:
     argocd.argoproj.io/sync-wave: "4"
 spec:
   scheme: {{ .Values.gateway.scheme }}
+  {{- with .Values.gateway.listenerConfigurations }}
+  listenerConfigurations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
 ---
 apiVersion: gateway.networking.k8s.io/v1
 kind: Gateway

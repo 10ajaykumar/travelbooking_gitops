@@ -795,3 +795,13 @@ gateway:
       allowedRoutes:
         namespaces:
           from: Same
+    - name: https
+      port: 443
+      protocol: HTTPS
+      allowedRoutes:
+        namespaces:
+          from: Same
+  # Certificate from AWS Certificate Manager (*.ajtechhub.online). Change it if you request a new one.
+  listenerConfigurations:
+    - protocolPort: HTTPS:443
+      defaultCertificate: arn:aws:acm:us-east-1:605199373656:certificate/b5d45cd6-37cb-407f-950c-467f7dfb2615

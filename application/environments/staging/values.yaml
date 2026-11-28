@@ -787,6 +787,7 @@ gateway:
   name: travel-booking-gateway
   className: aws-alb-gateway-class
   scheme: internet-facing       # or: internal
+  httpsRedirect: true           # http:// -> https:// (needs the https listener below)
   annotations: {}
   listeners:
     - name: http

@@ -41,15 +41,6 @@ spec:
             type: Recreate
           resources:
             requests: { cpu: 50m, memory: 192Mi }
-          # CloudWatch (AWS metrics and logs). No keys: the Grafana pod gets a read-only IAM
-          # role through EKS Pod Identity (Terraform: modules/grafana-cloudwatch-role).
-          additionalDataSources:
-            - name: CloudWatch
-              type: cloudwatch
-              uid: cloudwatch
-              jsonData:
-                authType: default
-                defaultRegion: us-east-1
 
         prometheus:
           prometheusSpec:

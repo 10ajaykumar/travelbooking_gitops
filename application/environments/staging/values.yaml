@@ -805,4 +805,5 @@ gateway:
   # Certificate from AWS Certificate Manager (*.ajtechhub.online). Change it if you request a new one.
   listenerConfigurations:
     - protocolPort: HTTPS:443
-      defaultCertificate: arn:aws:acm:us-east-1:605199373656:certificate/1385793b-f804-4a25-bba4-f07c144d4404
+      defaultCertificate: arn:aws:acm:us-east-1:605199373656:certificate/1c4ddbfe-0bfc-4734-82e7-e1cb6f5a3ec1
+                          

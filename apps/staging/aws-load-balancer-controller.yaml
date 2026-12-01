@@ -48,7 +48,7 @@ spec:
       values: |
         clusterName: aj_travelbooking-staging-eks
         region: us-east-1
-        vpcId: vpc-02e1dc1e376fd33e7
+        vpcId: vpc-057362b2971e9a4b3
         serviceAccount:
           create: true
           name: aws-load-balancer-controller

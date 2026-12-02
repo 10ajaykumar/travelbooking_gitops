@@ -71,6 +71,67 @@ spec:
                   resources:
                     requests:
                       storage: 2Gi
+        
+
+
+
+        additionalPrometheusRulesMap:
+          travelbooking-rules:
+            groups:
+              - name: travelbooking-nodes
+                rules:
+                  - alert: TbNodeNotReady
+                    expr: kube_node_status_condition{condition="Ready",status="true"} == 0
+                    for: 5m
+                    labels: { severity: critical }
+                    annotations: { summary: "Node {{ $labels.node }} is not ready" }
+                  - alert: TbNodeCpuHigh
+                    expr: 100 - avg by (instance) (rate(node_cpu_seconds_total{mode="idle"}[5m])) * 100 > 80
+                    for: 15m
+                    labels: { severity: warning }
+                    annotations: { summary: "Node {{ $labels.instance }} CPU above 80%" }
+                  - alert: TbNodeMemoryLow
+                    expr: node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes * 100 < 15
+                    for: 10m
+                    labels: { severity: warning }
+                    annotations: { summary: "Node {{ $labels.instance }} has less than 15% memory free" }
+                  - alert: TbNodeDiskLow
+                    expr: node_filesystem_avail_bytes{mountpoint="/"} / node_filesystem_size_bytes{mountpoint="/"} * 100 < 15
+                    for: 10m
+                    labels: { severity: warning }
+                    annotations: { summary: "Node {{ $labels.instance }} root disk below 15% free" }
+              - name: travelbooking-pods
+                rules:
+                  - alert: TbPodRestarting
+                    expr: increase(kube_pod_container_status_restarts_total{namespace="staging-travelbooking"}[10m]) > 3
+                    labels: { severity: critical }
+                    annotations: { summary: "Pod {{ $labels.pod }} restarted more than 3 times in 10m" }
+                  - alert: TbPodPending
+                    expr: kube_pod_status_phase{namespace="staging-travelbooking",phase="Pending"} == 1
+                    for: 10m
+                    labels: { severity: warning }
+                    annotations: { summary: "Pod {{ $labels.pod }} pending for 10m" }
+                  - alert: TbPodMemoryNearLimit
+                    expr: max by (namespace, pod, container) (container_memory_working_set_bytes{namespace="staging-travelbooking",container!=""}) / max by (namespace, pod, container) (kube_pod_container_resource_limits{namespace="staging-travelbooking",resource="memory"}) > 0.9
+                    for: 10m
+                    labels: { severity: warning }
+                    annotations: { summary: "{{ $labels.pod }} uses more than 90% of its memory limit" }
+                  - alert: TbReplicasMissing
+                    expr: kube_deployment_status_replicas_available{namespace="staging-travelbooking"} < kube_deployment_spec_replicas{namespace="staging-travelbooking"}
+                    for: 10m
+                    labels: { severity: critical }
+                    annotations: { summary: "Deployment {{ $labels.deployment }} is missing replicas" }
+                  - alert: TbAutoscalerAtMax
+                    expr: kube_horizontalpodautoscaler_status_current_replicas{namespace="staging-travelbooking"} >= kube_horizontalpodautoscaler_spec_max_replicas{namespace="staging-travelbooking"}
+                    for: 15m
+                    labels: { severity: warning }
+                    annotations: { summary: "Autoscaler {{ $labels.horizontalpodautoscaler }} is at its maximum" }
+                  - alert: TbVolumeNearlyFull
+                    expr: kubelet_volume_stats_available_bytes / kubelet_volume_stats_capacity_bytes < 0.15
+                    for: 10m
+                    labels: { severity: warning }
+                    annotations: { summary: "Volume {{ $labels.persistentvolumeclaim }} below 15% free" }
+
   destination:
     server: https://kubernetes.default.svc
     namespace: monitoring

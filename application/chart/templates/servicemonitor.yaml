@@ -1,0 +1,24 @@
+# Tells Prometheus to read /metrics from the APIs listed in metrics.services.
+# Needs the ServiceMonitor CRD (installed by kube-prometheus-stack, one wave earlier).
+{{- if .Values.metrics.enabled }}
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: travelbooking-apis
+  labels:
+    app.kubernetes.io/part-of: travel-booking
+  annotations:
+    argocd.argoproj.io/sync-wave: "4"
+spec:
+  selector:
+    matchExpressions:
+      - key: app.kubernetes.io/name
+        operator: In
+        values:
+          {{- toYaml .Values.metrics.services | nindent 10 }}
+  endpoints:
+    - port: http
+      path: /metrics
+      interval: {{ .Values.metrics.interval }}
+{{- end }}

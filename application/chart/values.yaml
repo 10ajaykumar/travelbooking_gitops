@@ -13,3 +13,7 @@ dbInit:
   enabled: false
 gateway:
   enabled: false
+metrics:
+  enabled: false
+  interval: 30s
+  services: []

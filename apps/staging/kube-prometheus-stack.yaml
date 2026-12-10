@@ -43,6 +43,18 @@ spec:
             requests: { cpu: 50m, memory: 192Mi }
 
         prometheus:
+          # Argo CD metrics (the metrics Services are switched on by envs/staging/addons).
+          additionalServiceMonitors:
+            - name: argocd-metrics
+              selector:
+                matchExpressions:
+                  - key: app.kubernetes.io/name
+                    operator: In
+                    values: [argocd-metrics, argocd-server-metrics, argocd-repo-server-metrics]
+              namespaceSelector:
+                matchNames: [argocd]
+              endpoints:
+                - port: http-metrics
           prometheusSpec:
             retention: 10d
             retentionSize: 15GB      # keep below the volume size
@@ -154,6 +166,40 @@ spec:
                     for: 10m
                     labels: { severity: warning }
                     annotations: { summary: "Volume {{ $labels.persistentvolumeclaim }} below 15% free" }
+              # From the /metrics of the APIs. Health checks and scrapes are left out.
+              - name: travelbooking-apis
+                rules:
+                  - alert: TbApiErrorRateHigh
+                    expr: (sum by (service) (rate({__name__=~".+_http_requests_total",namespace="staging-travelbooking",route!~"/health|/metrics",status_code=~"5.."}[5m])) / sum by (service) (rate({__name__=~".+_http_requests_total",namespace="staging-travelbooking",route!~"/health|/metrics"}[5m])) > 0.05) and (sum by (service) (rate({__name__=~".+_http_requests_total",namespace="staging-travelbooking",route!~"/health|/metrics"}[5m])) > 0.1)
+                    for: 5m
+                    labels: { severity: critical }
+                    annotations: { summary: "{{ $labels.service }} answers more than 5% of requests with 5xx" }
+                  - alert: TbApiLatencyHigh
+                    expr: histogram_quantile(0.95, sum by (service, le) (rate({__name__=~".+_http_request_duration_seconds_bucket",namespace="staging-travelbooking",route!~"/health|/metrics"}[5m]))) > 1
+                    for: 10m
+                    labels: { severity: warning }
+                    annotations: { summary: "{{ $labels.service }} p95 response time above 1s" }
+                  - alert: TbPaymentFailures
+                    expr: sum(increase(payment_failure_total{namespace="staging-travelbooking"}[10m])) > 5
+                    labels: { severity: critical }
+                    annotations: { summary: "More than 5 payments failed in 10 minutes" }
+                  - alert: TbNotificationQueueHigh
+                    expr: max(notification_queue_size{namespace="staging-travelbooking"}) > 50
+                    for: 10m
+                    labels: { severity: warning }
+                    annotations: { summary: "More than 50 notifications are waiting to be sent" }
+              - name: travelbooking-delivery
+                rules:
+                  - alert: TbArgoAppOutOfSync
+                    expr: max by (name) (argocd_app_info{sync_status!="Synced"}) == 1
+                    for: 15m
+                    labels: { severity: warning }
+                    annotations: { summary: "Argo CD app {{ $labels.name }} differs from Git for 15m" }
+                  - alert: TbArgoAppUnhealthy
+                    expr: max by (name) (argocd_app_info{health_status!~"Healthy|Progressing"}) == 1
+                    for: 10m
+                    labels: { severity: critical }
+                    annotations: { summary: "Argo CD app {{ $labels.name }} is not healthy" }
 
   destination:
     server: https://kubernetes.default.svc

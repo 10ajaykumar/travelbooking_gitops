@@ -738,6 +738,18 @@ services:
     tolerations: []
     topologySpreadConstraints: []
 
+# ------------------------------------------------------------------------ app metrics
+# APIs that publish /metrics. Prometheus scrapes them (requests, errors, latency, payments).
+metrics:
+  enabled: true
+  interval: 30s
+  services:
+    - user-service
+    - search-service
+    - booking-service
+    - payment-service
+    - notification-service
+
 # ------------------------------------------------------------------------ redis
 # One pod without a persistent disk: data is lost if the pod is replaced.
 redis:

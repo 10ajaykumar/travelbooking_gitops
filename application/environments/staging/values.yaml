@@ -270,7 +270,7 @@ services:
 
     image:
       repository: 605199373656.dkr.ecr.ap-south-2.amazonaws.com/staging-aj_travelbooking-search-service
-      tag: "34eb08838b-18"        # Jenkins updates this line
+      tag: "34eb08838b-17"        # Jenkins updates this line
       pullPolicy: IfNotPresent
     imagePullSecrets: []
 

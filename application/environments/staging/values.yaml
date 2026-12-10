@@ -290,10 +290,10 @@ services:
     resources:
       requests:
         cpu: 100m
-        memory: 128Mi
+        memory: 8mi  #128Mi
       limits:
         cpu: 500m
-        memory: 512Mi
+        memory: 8mi #512Mi
 
     containerPort: 3002
     service:

@@ -38,7 +38,7 @@ services:
     enabled: true                  # false = this service is not deployed
 
     image:
-      repository: 605199373656.dkr.ecr.us-east-1.amazonaws.com/staging-aj_travelbooking-frontend
+      repository: 605199373656.dkr.ecr.ap-south-2.amazonaws.com/staging-aj_travelbooking-frontend
       tag: "34eb08838b-17"        # Jenkins updates this line
       pullPolicy: IfNotPresent
     imagePullSecrets: []
@@ -153,7 +153,7 @@ services:
     enabled: true                  # false = this service is not deployed
 
     image:
-      repository: 605199373656.dkr.ecr.us-east-1.amazonaws.com/staging-aj_travelbooking-user-service
+      repository: 605199373656.dkr.ecr.ap-south-2.amazonaws.com/staging-aj_travelbooking-user-service
       tag: "34eb08838b-17"        # Jenkins updates this line
       pullPolicy: IfNotPresent
     imagePullSecrets: []
@@ -269,7 +269,7 @@ services:
     enabled: true                  # false = this service is not deployed
 
     image:
-      repository: 605199373656.dkr.ecr.us-east-1.amazonaws.com/staging-aj_travelbooking-search-service
+      repository: 605199373656.dkr.ecr.ap-south-2.amazonaws.com/staging-aj_travelbooking-search-service
       tag: "34eb08838b-17"        # Jenkins updates this line
       pullPolicy: IfNotPresent
     imagePullSecrets: []
@@ -386,7 +386,7 @@ services:
     enabled: true                  # false = this service is not deployed
 
     image:
-      repository: 605199373656.dkr.ecr.us-east-1.amazonaws.com/staging-aj_travelbooking-booking-service
+      repository: 605199373656.dkr.ecr.ap-south-2.amazonaws.com/staging-aj_travelbooking-booking-service
       tag: "34eb08838b-17"        # Jenkins updates this line
       pullPolicy: IfNotPresent
     imagePullSecrets: []
@@ -504,7 +504,7 @@ services:
     enabled: true                  # false = this service is not deployed
 
     image:
-      repository: 605199373656.dkr.ecr.us-east-1.amazonaws.com/staging-aj_travelbooking-payment-service
+      repository: 605199373656.dkr.ecr.ap-south-2.amazonaws.com/staging-aj_travelbooking-payment-service
       tag: "34eb08838b-17"        # Jenkins updates this line
       pullPolicy: IfNotPresent
     imagePullSecrets: []
@@ -622,7 +622,7 @@ services:
     enabled: true                  # false = this service is not deployed
 
     image:
-      repository: 605199373656.dkr.ecr.us-east-1.amazonaws.com/staging-aj_travelbooking-notification-service
+      repository: 605199373656.dkr.ecr.ap-south-2.amazonaws.com/staging-aj_travelbooking-notification-service
       tag: "34eb08838b-17"        # Jenkins updates this line
       pullPolicy: IfNotPresent
     imagePullSecrets: []
@@ -805,5 +805,5 @@ gateway:
   # Certificate from AWS Certificate Manager (*.ajtechhub.online). Change it if you request a new one.
   listenerConfigurations:
     - protocolPort: HTTPS:443
-      defaultCertificate: arn:aws:acm:us-east-1:605199373656:certificate/61416b6c-b352-4d26-99de-8a2d1531e51c
+      defaultCertificate: arn:aws:acm:ap-south-2:605199373656:certificate/810b62db-6faa-4186-a73f-fcf62febc2ea
                           

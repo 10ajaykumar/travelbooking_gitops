@@ -156,6 +156,12 @@ spec:
                     for: 10m
                     labels: { severity: critical }
                     annotations: { summary: "Deployment {{ $labels.deployment }} is missing replicas" }
+                  # Scaled to 0: wanted equals available, so TbReplicasMissing stays quiet.
+                  - alert: TbServiceDown
+                    expr: kube_deployment_status_replicas_available{namespace="staging-travelbooking"} == 0
+                    for: 2m
+                    labels: { severity: critical }
+                    annotations: { summary: "Service {{ $labels.deployment }} has no running pods" }
                   - alert: TbAutoscalerAtMax
                     expr: kube_horizontalpodautoscaler_status_current_replicas{namespace="staging-travelbooking"} >= kube_horizontalpodautoscaler_spec_max_replicas{namespace="staging-travelbooking"}
                     for: 15m
